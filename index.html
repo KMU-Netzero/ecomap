@@ -120,12 +120,12 @@ const CONFIG = {
 
   /* ── 왼쪽 패널 ── */
   .side {
-    width: 390px; flex: 0 0 390px; min-height: 0;
+    width: var(--side-w, 390px); flex: 0 0 var(--side-w, 390px); min-height: 0;
     display: flex; flex-direction: column;
     background: var(--side-bg); border-right: 1px solid var(--border);
     position: relative; z-index: 3;
   }
-  .top, .cats, .result-head, .audit { flex: 0 0 auto; }
+  .top, .cats-wrap, .result-head, .audit { flex: 0 0 auto; }
 
   /* 상단: 햇살이 비치는 숲 헤더 */
   .top {
@@ -201,12 +201,33 @@ const CONFIG = {
   .searchbox .clear:hover { background: #eef1ea; color: #161b17; }
   .searchbox .clear[hidden] { display: none; }
 
-  /* 카테고리 칩: 한 줄, 넘치면 가로 스크롤 */
+  /* 카테고리 칩: 한 줄, 넘치면 가로 스크롤 (휠·드래그·화살표) */
+  .cats-wrap { position: relative; }
   .cats {
     display: flex; gap: 6px; padding: 14px 16px 12px; overflow-x: auto;
-    scrollbar-width: none;
+    scrollbar-width: none; scroll-behavior: smooth; overscroll-behavior-x: contain;
   }
   .cats::-webkit-scrollbar { display: none; }
+  .cats.dragging { scroll-behavior: auto; cursor: grabbing; user-select: none; }
+  .cats.dragging .cat { cursor: grabbing; }
+  /* 넘친 쪽 가장자리를 흐리게 해서 더 있다는 걸 보여줌 */
+  .cats-wrap.can-left .cats { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 56px); mask-image: linear-gradient(90deg, transparent 0, #000 56px); }
+  .cats-wrap.can-right .cats { -webkit-mask-image: linear-gradient(270deg, transparent 0, #000 56px); mask-image: linear-gradient(270deg, transparent 0, #000 56px); }
+  .cats-wrap.can-left.can-right .cats {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%);
+            mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%);
+  }
+  .cats-nav {
+    position: absolute; top: 14px; z-index: 1; width: 32px; height: 32px; border-radius: 50%;
+    display: none; place-items: center; cursor: pointer; padding: 0;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    box-shadow: var(--shadow-sm);
+  }
+  .cats-nav:hover { border-color: var(--sage); }
+  .cats-nav svg.i { width: 16px; height: 16px; }
+  .cats-nav.prev { left: 8px; }
+  .cats-nav.next { right: 8px; }
+  .cats-wrap.can-left .cats-nav.prev, .cats-wrap.can-right .cats-nav.next { display: grid; }
   .cat {
     flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
     height: 32px; padding: 0 13px; border-radius: 999px;
@@ -376,11 +397,26 @@ const CONFIG = {
 
   /* ── 상세 패널 (지도 위 카드) ── */
   .detail {
-    position: absolute; z-index: 6; top: 12px; left: 12px; bottom: 12px; width: 372px;
+    position: absolute; z-index: 6; top: 12px; left: 12px; bottom: 12px; width: var(--detail-w, 372px);
     background: var(--panel); border-radius: 16px; box-shadow: var(--shadow);
     display: flex; flex-direction: column; overflow: hidden;
   }
   .detail[hidden] { display: none; }
+
+  /* ── 크기 조절 손잡이 (사이드 패널·상세 카드 오른쪽 끝) ── */
+  .resizer {
+    position: absolute; top: 0; bottom: 0; right: -5px; width: 10px; z-index: 8;
+    cursor: col-resize; touch-action: none; outline: none;
+  }
+  .resizer::after {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px;
+    background: transparent; transition: background .15s;
+  }
+  .resizer:hover::after, .resizer:focus-visible::after, .resizer.active::after { background: var(--sage); }
+  .detail .resizer { right: 0; width: 8px; }
+  .detail .resizer::after { left: auto; right: 0; top: 16px; bottom: 16px; border-radius: 2px; }
+  body.resizing { cursor: col-resize; user-select: none; }
+  body.resizing #map, body.resizing .detail-scroll { pointer-events: none; }
   .detail-scroll { flex: 1 1 auto; overflow-y: auto; }
   .detail-close {
     position: absolute; top: 10px; right: 10px; z-index: 2;
@@ -506,7 +542,10 @@ const CONFIG = {
     .side { display: contents; }
     .top { order: 0; padding: 12px 12px 14px; }
     .map-wrap { order: 1; flex: 0 0 40dvh; min-height: 220px; }
-    .cats { order: 2; padding: 12px 12px 10px; border-top: 1px solid var(--border); }
+    .cats-wrap { order: 2; border-top: 1px solid var(--border); }
+    .cats { padding: 12px 12px 10px; }
+    .cats-nav { top: 12px; }
+    .resizer { display: none; }
     .result-head { order: 3; padding: 2px 12px 8px; }
     .list { order: 4; min-height: 0; }
     .audit { order: 5; }
@@ -551,7 +590,15 @@ const CONFIG = {
       </label>
     </div>
 
-    <div class="cats" id="cats" role="toolbar" aria-label="시설 유형"></div>
+    <div class="cats-wrap" id="cats-wrap">
+      <button class="cats-nav prev" id="cats-prev" type="button" tabindex="-1" aria-label="이전 유형">
+        <svg class="i" viewBox="0 0 24 24"><use href="#ic-left"/></svg>
+      </button>
+      <div class="cats" id="cats" role="toolbar" aria-label="시설 유형"></div>
+      <button class="cats-nav next" id="cats-next" type="button" tabindex="-1" aria-label="다음 유형">
+        <svg class="i" viewBox="0 0 24 24"><use href="#ic-right"/></svg>
+      </button>
+    </div>
 
     <div class="result-head">
       <span id="count">불러오는 중…</span>
@@ -565,6 +612,8 @@ const CONFIG = {
       <summary id="audit-summary"></summary>
       <ul id="audit-list"></ul>
     </details>
+    <div class="resizer" id="side-resizer" role="separator" aria-orientation="vertical"
+         aria-label="목록 너비 조절" title="드래그해서 너비 조절 · 두 번 클릭하면 원래대로" tabindex="0"></div>
   </aside>
 
   <div class="map-wrap">
@@ -577,6 +626,8 @@ const CONFIG = {
         <svg class="i" viewBox="0 0 24 24"><use href="#ic-x"/></svg>
       </button>
       <div class="detail-scroll" id="detail-body"></div>
+      <div class="resizer" id="detail-resizer" role="separator" aria-orientation="vertical"
+           aria-label="상세 카드 너비 조절" title="드래그해서 너비 조절 · 두 번 클릭하면 원래대로" tabindex="0"></div>
     </section>
     <div class="overlay-msg" id="overlay">
       <div class="overlay-card" id="overlay-card"></div>
@@ -895,7 +946,7 @@ function fitTo(items) {
   const b = new kakao.maps.LatLngBounds();
   items.forEach((f) => b.extend(new kakao.maps.LatLng(f.lat, f.lng)));
   const detailOpen = !$("detail").hidden && window.innerWidth > 760;
-  MAP.setBounds(b, 60, 60, 60, detailOpen ? 420 : 60);
+  MAP.setBounds(b, 60, 60, 60, detailOpen ? detailW() + 48 : 60);
 }
 
 // 데스크톱에선 왼쪽 상세 카드에 가리지 않도록 마커를 카드 오른쪽 빈 곳 가운데로
@@ -904,7 +955,7 @@ function panToFacility(f) {
   if (window.innerWidth <= 760) { MAP.panTo(pos); return; }
   const proj = MAP.getProjection();
   const pt = proj.pointFromCoords(pos);
-  MAP.panTo(proj.coordsFromPoint(new kakao.maps.Point(pt.x - 192, pt.y)));
+  MAP.panTo(proj.coordsFromPoint(new kakao.maps.Point(pt.x - (detailW() + 12) / 2, pt.y)));
 }
 
 /* ============================================================
@@ -1218,6 +1269,131 @@ async function afterPhotoProbe() {
   }
 }
 
+/* 카테고리 칩 줄: 휠·마우스 드래그·화살표로 가로 스크롤 */
+function updateCatsEdges() {
+  const c = $("cats"), w = $("cats-wrap");
+  const max = c.scrollWidth - c.clientWidth;
+  w.classList.toggle("can-left", c.scrollLeft > 2);
+  w.classList.toggle("can-right", c.scrollLeft < max - 2);
+}
+function bindCatsScroll() {
+  const c = $("cats");
+  c.addEventListener("scroll", updateCatsEdges, { passive: true });
+  window.addEventListener("resize", updateCatsEdges);
+  new MutationObserver(updateCatsEdges).observe(c, { childList: true });
+  if (window.ResizeObserver) new ResizeObserver(updateCatsEdges).observe(c);
+
+  // 마우스 휠(세로)로도 칩 줄을 가로로 넘길 수 있게
+  c.addEventListener("wheel", (e) => {
+    if (c.scrollWidth <= c.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      c.style.scrollBehavior = "auto";
+      c.scrollLeft += e.deltaY;
+      c.style.scrollBehavior = "";
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  const step = () => Math.max(120, c.clientWidth * 0.6);
+  $("cats-prev").addEventListener("click", () => c.scrollBy({ left: -step() }));
+  $("cats-next").addEventListener("click", () => c.scrollBy({ left: step() }));
+
+  // 마우스로 잡아끌어 넘기기 (터치는 브라우저 기본 스크롤 사용)
+  let startX = 0, startLeft = 0, moved = false, down = false;
+  c.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    down = true; moved = false; startX = e.clientX; startLeft = c.scrollLeft;
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!down) return;
+    const dx = e.clientX - startX;
+    if (!moved && Math.abs(dx) > 5) { moved = true; c.classList.add("dragging"); }
+    if (moved) c.scrollLeft = startLeft - dx;
+  });
+  window.addEventListener("pointerup", () => {
+    if (!down) return;
+    down = false; c.classList.remove("dragging");
+  });
+  // 끌어서 넘긴 뒤에는 칩이 눌리지 않게
+  c.addEventListener("click", (e) => {
+    if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; }
+  }, true);
+  updateCatsEdges();
+}
+
+/* 사이드 패널·상세 카드 너비를 드래그로 조절 (데스크톱만, 브라우저에 저장) */
+const SIZE = {
+  side:   { def: 390, min: 300, key: "ecomap.sideW",   prop: "--side-w" },
+  detail: { def: 372, min: 300, key: "ecomap.detailW", prop: "--detail-w" },
+};
+const sizes = {};
+function maxSize(which) {
+  const vw = window.innerWidth;
+  if (which === "side") return Math.max(SIZE.side.min, Math.min(680, vw - 360));
+  const mapW = vw - (sizes.side || SIZE.side.def);
+  return Math.max(SIZE.detail.min, Math.min(680, mapW - 120));
+}
+function detailW() { return sizes.detail || SIZE.detail.def; }
+let relayoutQueued = false;
+function relayoutMap() {
+  if (!MAP || relayoutQueued) return;
+  relayoutQueued = true;
+  requestAnimationFrame(() => { relayoutQueued = false; MAP.relayout(); });
+}
+function setSize(which, px, save) {
+  const s = SIZE[which];
+  const v = Math.round(Math.min(maxSize(which), Math.max(s.min, px)));
+  sizes[which] = v;
+  document.documentElement.style.setProperty(s.prop, v + "px");
+  const h = $(which + "-resizer");
+  h.setAttribute("aria-valuenow", v);
+  h.setAttribute("aria-valuemin", s.min);
+  h.setAttribute("aria-valuemax", maxSize(which));
+  if (which === "side") relayoutMap();
+  if (save) { try { localStorage.setItem(s.key, v); } catch {} }
+}
+function bindResizers() {
+  for (const which of ["side", "detail"]) {
+    const s = SIZE[which];
+    let saved = NaN;
+    try { saved = parseInt(localStorage.getItem(s.key), 10); } catch {}
+    setSize(which, saved || s.def, false);
+
+    const h = $(which + "-resizer");
+    let startX = 0, startW = 0;
+    h.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      startX = e.clientX; startW = sizes[which];
+      h.setPointerCapture(e.pointerId);
+      h.classList.add("active"); document.body.classList.add("resizing");
+    });
+    h.addEventListener("pointermove", (e) => {
+      if (!h.hasPointerCapture(e.pointerId)) return;
+      setSize(which, startW + (e.clientX - startX), false);
+    });
+    const end = (e) => {
+      if (!h.classList.contains("active")) return;
+      h.classList.remove("active"); document.body.classList.remove("resizing");
+      setSize(which, sizes[which], true);
+    };
+    h.addEventListener("pointerup", end);
+    h.addEventListener("pointercancel", end);
+    h.addEventListener("click", (e) => e.stopPropagation());
+    h.addEventListener("dblclick", (e) => { e.stopPropagation(); setSize(which, s.def, true); });
+    h.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
+      if (!d) return;
+      e.preventDefault(); setSize(which, sizes[which] + (e.shiftKey ? d * 3 : d), true);
+    });
+  }
+  // 창 크기가 바뀌면 허용 범위 안으로 다시 맞춤
+  window.addEventListener("resize", () => {
+    setSize("side", sizes.side, false);
+    setSize("detail", sizes.detail, false);
+  });
+}
+
 function bindUI() {
   $("list").addEventListener("click", (e) => {
     if (e.target.closest("#reset-filters")) {
@@ -1242,10 +1418,8 @@ function bindUI() {
     b.scrollIntoView({ inline: "nearest", block: "nearest" });
     refresh(true);
   });
-  // 마우스 휠로도 칩 줄을 가로로 넘길 수 있게
-  $("cats").addEventListener("wheel", (e) => {
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("cats").scrollLeft += e.deltaY; e.preventDefault(); }
-  }, { passive: false });
+  bindCatsScroll();
+  bindResizers();
 
   $("area").addEventListener("change", (e) => { activeArea = e.target.value; refresh(true); });
 
