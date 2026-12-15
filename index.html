@@ -71,6 +71,9 @@ const CONFIG = {
     --shadow-sm: 0 1px 2px rgba(30, 45, 32, .08);
     --shadow: 0 2px 6px rgba(30, 45, 32, .08), 0 12px 32px rgba(30, 45, 32, .14);
     --radius: 14px;
+    --scroll-track: rgba(30, 45, 32, .07);
+    --scroll-thumb: rgba(30, 45, 32, .28);
+    --scroll-thumb-hover: rgba(30, 45, 32, .45);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -83,7 +86,7 @@ const CONFIG = {
       --gold-soft: #2a2619;
       --dot-ok: #6dbb88; --dot-mid: #8b938c; --dot-bad: #e0894f;
       --head-a: #142219; --head-b: #1d3325; --head-c: #2c4734; --head-glow: rgba(255, 210, 130, .26);
-      --photo-bg: #1f2923;
+      --photo-bg: #1f2923; --scroll-track: rgba(255, 255, 255, .06); --scroll-thumb: rgba(255, 255, 255, .26); --scroll-thumb-hover: rgba(255, 255, 255, .42);
       --shadow-sm: 0 1px 2px rgba(0,0,0,.4);
       --shadow: 0 2px 6px rgba(0,0,0,.35), 0 12px 32px rgba(0,0,0,.4);
     }
@@ -98,7 +101,7 @@ const CONFIG = {
     --gold-soft: #2a2619;
     --dot-ok: #6dbb88; --dot-mid: #8b938c; --dot-bad: #e0894f;
     --head-a: #142219; --head-b: #1d3325; --head-c: #2c4734; --head-glow: rgba(255, 210, 130, .26);
-    --photo-bg: #1f2923;
+    --photo-bg: #1f2923; --scroll-track: rgba(255, 255, 255, .06); --scroll-thumb: rgba(255, 255, 255, .26); --scroll-thumb-hover: rgba(255, 255, 255, .42);
   }
 
   * { box-sizing: border-box; }
@@ -201,33 +204,31 @@ const CONFIG = {
   .searchbox .clear:hover { background: #eef1ea; color: #161b17; }
   .searchbox .clear[hidden] { display: none; }
 
-  /* 카테고리 칩: 한 줄, 넘치면 가로 스크롤 (휠·드래그·화살표) */
+  /* 카테고리 칩: 한 줄, 넘치면 아래 가로 스크롤바(휠·드래그로도 이동)
+     OS마다 기본 스크롤바가 숨겨지기도 해서 바를 직접 그림 */
   .cats-wrap { position: relative; }
   .cats {
-    display: flex; gap: 6px; padding: 14px 16px 12px; overflow-x: auto;
-    scrollbar-width: none; scroll-behavior: smooth; overscroll-behavior-x: contain;
+    display: flex; gap: 6px; padding: 14px 16px 6px; overflow-x: auto;
+    overscroll-behavior-x: contain; scrollbar-width: none;
   }
   .cats::-webkit-scrollbar { display: none; }
-  .cats.dragging { scroll-behavior: auto; cursor: grabbing; user-select: none; }
+  .cats.dragging { cursor: grabbing; user-select: none; }
   .cats.dragging .cat { cursor: grabbing; }
-  /* 넘친 쪽 가장자리를 흐리게 해서 더 있다는 걸 보여줌 */
-  .cats-wrap.can-left .cats { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 56px); mask-image: linear-gradient(90deg, transparent 0, #000 56px); }
-  .cats-wrap.can-right .cats { -webkit-mask-image: linear-gradient(270deg, transparent 0, #000 56px); mask-image: linear-gradient(270deg, transparent 0, #000 56px); }
-  .cats-wrap.can-left.can-right .cats {
-    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%);
-            mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%);
+  .cats-bar {
+    position: relative; height: 14px; margin: 0 16px 4px; cursor: pointer; touch-action: none;
   }
-  .cats-nav {
-    position: absolute; top: 14px; z-index: 1; width: 32px; height: 32px; border-radius: 50%;
-    display: none; place-items: center; cursor: pointer; padding: 0;
-    border: 1px solid var(--border); background: var(--panel); color: var(--text);
-    box-shadow: var(--shadow-sm);
+  .cats-bar[hidden] { display: none; }
+  .cats-bar::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 6px;
+    border-radius: 999px; background: var(--scroll-track);
   }
-  .cats-nav:hover { border-color: var(--sage); }
-  .cats-nav svg.i { width: 16px; height: 16px; }
-  .cats-nav.prev { left: 8px; }
-  .cats-nav.next { right: 8px; }
-  .cats-wrap.can-left .cats-nav.prev, .cats-wrap.can-right .cats-nav.next { display: grid; }
+  .cats-thumb {
+    position: absolute; left: 0; top: 4px; height: 6px; min-width: 32px;
+    border-radius: 999px; background: var(--scroll-thumb); cursor: grab;
+    transition: background .15s, top .15s, height .15s;
+  }
+  .cats-bar:hover .cats-thumb, .cats-thumb.active { background: var(--scroll-thumb-hover); top: 3px; height: 8px; }
+  .cats-thumb.active { cursor: grabbing; }
   .cat {
     flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
     height: 32px; padding: 0 13px; border-radius: 999px;
@@ -543,8 +544,8 @@ const CONFIG = {
     .top { order: 0; padding: 12px 12px 14px; }
     .map-wrap { order: 1; flex: 0 0 40dvh; min-height: 220px; }
     .cats-wrap { order: 2; border-top: 1px solid var(--border); }
-    .cats { padding: 12px 12px 10px; }
-    .cats-nav { top: 12px; }
+    .cats { padding: 12px 12px 6px; }
+    .cats-bar { margin: 0 12px 4px; }
     .resizer { display: none; }
     .result-head { order: 3; padding: 2px 12px 8px; }
     .list { order: 4; min-height: 0; }
@@ -590,14 +591,9 @@ const CONFIG = {
       </label>
     </div>
 
-    <div class="cats-wrap" id="cats-wrap">
-      <button class="cats-nav prev" id="cats-prev" type="button" tabindex="-1" aria-label="이전 유형">
-        <svg class="i" viewBox="0 0 24 24"><use href="#ic-left"/></svg>
-      </button>
+    <div class="cats-wrap">
       <div class="cats" id="cats" role="toolbar" aria-label="시설 유형"></div>
-      <button class="cats-nav next" id="cats-next" type="button" tabindex="-1" aria-label="다음 유형">
-        <svg class="i" viewBox="0 0 24 24"><use href="#ic-right"/></svg>
-      </button>
+      <div class="cats-bar" id="cats-bar" hidden aria-hidden="true"><div class="cats-thumb" id="cats-thumb"></div></div>
     </div>
 
     <div class="result-head">
@@ -1269,34 +1265,59 @@ async function afterPhotoProbe() {
   }
 }
 
-/* 카테고리 칩 줄: 휠·마우스 드래그·화살표로 가로 스크롤 */
-function updateCatsEdges() {
-  const c = $("cats"), w = $("cats-wrap");
+/* 카테고리 칩 줄: 아래 스크롤바, 휠, 마우스 드래그로 가로 이동 */
+function updateCatsBar() {
+  const c = $("cats"), bar = $("cats-bar"), th = $("cats-thumb");
   const max = c.scrollWidth - c.clientWidth;
-  w.classList.toggle("can-left", c.scrollLeft > 2);
-  w.classList.toggle("can-right", c.scrollLeft < max - 2);
+  bar.hidden = max <= 1;
+  if (bar.hidden) return;
+  const track = bar.clientWidth;
+  const w = Math.max(32, track * c.clientWidth / c.scrollWidth);
+  th.style.width = w + "px";
+  th.style.transform = "translateX(" + (c.scrollLeft / max) * (track - w) + "px)";
+}
+function bindCatsBar() {
+  const c = $("cats"), bar = $("cats-bar"), th = $("cats-thumb");
+  c.addEventListener("scroll", updateCatsBar, { passive: true });
+  window.addEventListener("resize", updateCatsBar);
+  new MutationObserver(updateCatsBar).observe(c, { childList: true });
+  if (window.ResizeObserver) new ResizeObserver(updateCatsBar).observe(c);
+
+  // 바(막대)를 잡고 끌기
+  const ratio = () => (c.scrollWidth - c.clientWidth) / Math.max(1, bar.clientWidth - th.offsetWidth);
+  let startX = 0, startLeft = 0;
+  th.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    startX = e.clientX; startLeft = c.scrollLeft;
+    th.setPointerCapture(e.pointerId); th.classList.add("active");
+  });
+  th.addEventListener("pointermove", (e) => {
+    if (!th.hasPointerCapture(e.pointerId)) return;
+    c.scrollLeft = startLeft + (e.clientX - startX) * ratio();
+  });
+  const end = () => th.classList.remove("active");
+  th.addEventListener("pointerup", end);
+  th.addEventListener("pointercancel", end);
+  // 바 빈 곳을 누르면 그 위치로 이동
+  bar.addEventListener("pointerdown", (e) => {
+    if (e.target === th || e.button !== 0) return;
+    const x = e.clientX - bar.getBoundingClientRect().left - th.offsetWidth / 2;
+    c.scrollTo({ left: x * ratio(), behavior: "smooth" });
+  });
+  updateCatsBar();
 }
 function bindCatsScroll() {
   const c = $("cats");
-  c.addEventListener("scroll", updateCatsEdges, { passive: true });
-  window.addEventListener("resize", updateCatsEdges);
-  new MutationObserver(updateCatsEdges).observe(c, { childList: true });
-  if (window.ResizeObserver) new ResizeObserver(updateCatsEdges).observe(c);
-
+  bindCatsBar();
   // 마우스 휠(세로)로도 칩 줄을 가로로 넘길 수 있게
   c.addEventListener("wheel", (e) => {
     if (c.scrollWidth <= c.clientWidth) return;
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-      c.style.scrollBehavior = "auto";
       c.scrollLeft += e.deltaY;
-      c.style.scrollBehavior = "";
       e.preventDefault();
     }
   }, { passive: false });
-
-  const step = () => Math.max(120, c.clientWidth * 0.6);
-  $("cats-prev").addEventListener("click", () => c.scrollBy({ left: -step() }));
-  $("cats-next").addEventListener("click", () => c.scrollBy({ left: step() }));
 
   // 마우스로 잡아끌어 넘기기 (터치는 브라우저 기본 스크롤 사용)
   let startX = 0, startLeft = 0, moved = false, down = false;
@@ -1318,7 +1339,6 @@ function bindCatsScroll() {
   c.addEventListener("click", (e) => {
     if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; }
   }, true);
-  updateCatsEdges();
 }
 
 /* 사이드 패널·상세 카드 너비를 드래그로 조절 (데스크톱만, 브라우저에 저장) */
