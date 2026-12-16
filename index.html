@@ -537,13 +537,46 @@ const CONFIG = {
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  /* 모바일 목록 접기/펼치기 손잡이 (데스크톱에서는 숨김) */
+  .sheet-handle { display: none; }
+
   /* ── 모바일: 검색 → 지도 → 목록 순서, 상세는 아래에서 올라오는 시트 ── */
   @media (max-width: 760px) {
     .app { flex-direction: column; background: var(--side-bg); }
     .side { display: contents; }
     .top { order: 0; padding: 12px 12px 14px; }
     .map-wrap { order: 1; flex: 0 0 40dvh; min-height: 220px; }
-    .cats-wrap { order: 2; border-top: 1px solid var(--border); }
+    .sheet-handle {
+      order: 2; display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+      width: 100%; padding: 6px 12px 8px; border: 0; border-top: 1px solid var(--border);
+      background: transparent; color: var(--text); cursor: pointer; touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .sheet-handle .grip {
+      align-self: center; width: 40px; height: 5px; border-radius: 999px; background: var(--scroll-thumb);
+    }
+    .sheet-handle .row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
+    .sheet-handle .row b { color: var(--text); font-weight: 700; }
+    .sheet-handle .spacer { flex: 1 1 auto; }
+    .sheet-handle .toggle {
+      display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px 0 12px;
+      border-radius: 999px; border: 1px solid var(--border); background: var(--panel);
+      font-size: 12.5px; font-weight: 600; color: var(--text);
+    }
+    .sheet-handle .toggle svg.i { width: 15px; height: 15px; transition: transform .2s; }
+    .app.list-collapsed .sheet-handle .toggle svg.i { transform: rotate(180deg); }
+    .sheet-handle { position: relative; }
+    .app:not(.list-collapsed) .sheet-handle { padding: 8px 12px 4px; }
+    .app:not(.list-collapsed) .sheet-handle .row { position: absolute; right: 12px; top: 4px; }
+    .app:not(.list-collapsed) #handle-count { display: none; }
+    .app:not(.list-collapsed) .sheet-handle .toggle { height: 24px; font-size: 12px; }
+    .app.list-collapsed .map-wrap { flex: 1 1 auto; }
+    .app.list-collapsed .cats-wrap,
+    .app.list-collapsed .result-head,
+    .app.list-collapsed .list,
+    .app.list-collapsed .audit { display: none; }
+    .app.list-collapsed .sheet-handle { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    .cats-wrap { order: 2; }
     .cats { padding: 12px 12px 6px; }
     .cats-bar { margin: 0 12px 4px; }
     .resizer { display: none; }
@@ -590,6 +623,15 @@ const CONFIG = {
         </button>
       </label>
     </div>
+
+    <button class="sheet-handle" id="sheet-handle" type="button" aria-controls="list" aria-expanded="true">
+      <span class="grip" aria-hidden="true"></span>
+      <span class="row">
+        <span id="handle-count"></span>
+        <span class="spacer"></span>
+        <span class="toggle"><span id="handle-label">목록 접기</span><svg class="i" viewBox="0 0 24 24"><use href="#ic-down"/></svg></span>
+      </span>
+    </button>
 
     <div class="cats-wrap">
       <div class="cats" id="cats" role="toolbar" aria-label="시설 유형"></div>
@@ -646,6 +688,7 @@ const CONFIG = {
   <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="ic-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
   <symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></symbol>
+  <symbol id="ic-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="ic-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="ic-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="ic-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
@@ -857,7 +900,9 @@ async function loadData() {
   renderUpdated(rows);
 }
 
-// 제목 아래 '업데이트' 날짜: 시트의 조사일시 중 가장 최근 날짜
+// 제목 아래 '업데이트' 날짜
+// 1순위: updated.json (GitHub Actions가 15분마다 시트 내용 변경을 확인해 기록한 날짜)
+// 보조: 시트의 조사일시 중 가장 최근 날짜. 둘 중 더 최근 날짜를 씁니다.
 function renderUpdated(rows) {
   let latest = "";
   for (const r of rows) {
@@ -866,9 +911,19 @@ function renderUpdated(rows) {
     const d = m[1] + "." + m[2].padStart(2, "0") + "." + m[3].padStart(2, "0");
     if (d > latest) latest = d;
   }
+  showUpdated(latest);
+  fetch("updated.json?t=" + Date.now(), { cache: "no-store" })
+    .then((res) => res.ok ? res.json() : null)
+    .then((j) => {
+      const d = j && /^\d{4}\.\d{2}\.\d{2}$/.test(j.date) ? j.date : "";
+      if (d > latest) showUpdated(d);
+    })
+    .catch(() => {});
+}
+function showUpdated(d) {
   const el = $("updated");
-  el.textContent = latest ? latest + " 업데이트" : "";
-  el.hidden = !latest;
+  el.textContent = d ? d + " 업데이트" : "";
+  el.hidden = !d;
 }
 
 /* ============================================================
@@ -1222,6 +1277,38 @@ function renderCount() {
   $("count").innerHTML = filtered
     ? (query.trim() ? "검색결과 " : "시설 ") + "<b>" + n + "</b>곳"
     : "전체 <b>" + total + "</b>곳";
+  $("handle-count").innerHTML = $("count").innerHTML;
+}
+
+/* 모바일: 지도 아래 필터·목록 접기/펼치기 (탭하거나 위아래로 쓸기) */
+const LIST_KEY = "ecomap.listCollapsed";
+function setListCollapsed(on, save = true) {
+  const app = document.querySelector(".app");
+  if (app.classList.contains("list-collapsed") === on) return;
+  app.classList.toggle("list-collapsed", on);
+  $("sheet-handle").setAttribute("aria-expanded", String(!on));
+  $("sheet-handle").setAttribute("aria-label", on ? "목록 펼치기" : "목록 접기");
+  $("handle-label").textContent = on ? "목록 펼치기" : "목록 접기";
+  if (save) { try { localStorage.setItem(LIST_KEY, on ? "1" : "0"); } catch {} }
+  relayoutMap();
+}
+function bindSheetHandle() {
+  const h = $("sheet-handle");
+  let saved = null;
+  try { saved = localStorage.getItem(LIST_KEY); } catch {}
+  // 처음 방문한 모바일에서는 접힌 상태로 시작해 지도를 넓게 보여줌
+  if (saved === "1" || (saved === null && matchMedia("(max-width: 760px)").matches)) setListCollapsed(true, false);
+  const isCollapsed = () => document.querySelector(".app").classList.contains("list-collapsed");
+  let y0 = null, moved = false;
+  h.addEventListener("pointerdown", (e) => { y0 = e.clientY; moved = false; });
+  h.addEventListener("pointermove", (e) => {
+    if (y0 === null || moved) return;
+    const dy = e.clientY - y0;
+    if (Math.abs(dy) > 24) { moved = true; setListCollapsed(dy > 0); }
+  });
+  h.addEventListener("pointerup", () => { y0 = null; });
+  h.addEventListener("pointercancel", () => { y0 = null; });
+  h.addEventListener("click", () => { if (moved) { moved = false; return; } setListCollapsed(!isCollapsed()); });
 }
 
 function renderAudit() {
@@ -1440,12 +1527,14 @@ function bindUI() {
   });
   bindCatsScroll();
   bindResizers();
+  bindSheetHandle();
 
   $("area").addEventListener("change", (e) => { activeArea = e.target.value; refresh(true); });
 
   $("search").addEventListener("input", (e) => {
     query = e.target.value;
     $("search-clear").hidden = !query;
+    if (query) setListCollapsed(false);
     refresh(false);
   });
   $("search").addEventListener("keydown", (e) => {
