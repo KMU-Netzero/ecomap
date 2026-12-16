@@ -545,37 +545,40 @@ const CONFIG = {
     .app { flex-direction: column; background: var(--side-bg); }
     .side { display: contents; }
     .top { order: 0; padding: 12px 12px 14px; }
-    .map-wrap { order: 1; flex: 0 0 40dvh; min-height: 220px; }
+    .map-wrap { order: 1; }
+    /* 목록 시트: 접힘 → 기본 → 크게(검색창 바로 아래까지) 3단계.
+       지도 높이를 바꿔 시트가 올라오고 내려가는 것처럼 보이게 함 */
+    .app { overflow: hidden; }
+    .map-wrap { flex: 0 0 auto; height: 40dvh; min-height: 0; overflow: hidden;
+                transition: height .34s cubic-bezier(.22, .8, .24, 1); }
+    .app.sheet-dragging .map-wrap, .app.no-anim .map-wrap { transition: none; }
     .sheet-handle {
-      order: 2; display: flex; flex-direction: column; align-items: stretch; gap: 6px;
-      width: 100%; padding: 6px 12px 8px; border: 0; border-top: 1px solid var(--border);
-      background: transparent; color: var(--text); cursor: pointer; touch-action: none;
-      -webkit-tap-highlight-color: transparent;
+      order: 2; position: relative; display: flex; align-items: center; gap: 8px;
+      height: 40px; padding: 0 12px; flex: 0 0 auto;
+      border-top: 1px solid var(--border); border-radius: 16px 16px 0 0;
+      background: var(--side-bg); box-shadow: 0 -4px 14px rgba(20, 40, 28, .10);
+      color: var(--text); cursor: grab; touch-action: none; user-select: none;
+      -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
     }
+    .app.sheet-dragging .sheet-handle { cursor: grabbing; }
     .sheet-handle .grip {
-      align-self: center; width: 40px; height: 5px; border-radius: 999px; background: var(--scroll-thumb);
+      position: absolute; left: 50%; top: 7px; transform: translateX(-50%);
+      width: 40px; height: 5px; border-radius: 999px; background: var(--scroll-thumb);
     }
-    .sheet-handle .row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
-    .sheet-handle .row b { color: var(--text); font-weight: 700; }
+    .sheet-handle #handle-count { font-size: 13px; color: var(--text-dim); padding-top: 4px; }
+    .sheet-handle #handle-count b { color: var(--text); font-weight: 700; }
+    .app:not([data-sheet="0"]) #handle-count { visibility: hidden; }
     .sheet-handle .spacer { flex: 1 1 auto; }
-    .sheet-handle .toggle {
-      display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px 0 12px;
-      border-radius: 999px; border: 1px solid var(--border); background: var(--panel);
-      font-size: 12.5px; font-weight: 600; color: var(--text);
+    .sheet-btn {
+      display: inline-flex; align-items: center; gap: 3px; height: 26px; margin-top: 4px;
+      padding: 0 8px 0 11px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--panel);
+      font-size: 12px; font-weight: 600; color: var(--text);
     }
-    .sheet-handle .toggle svg.i { width: 15px; height: 15px; transition: transform .2s; }
-    .app.list-collapsed .sheet-handle .toggle svg.i { transform: rotate(180deg); }
-    .sheet-handle { position: relative; }
-    .app:not(.list-collapsed) .sheet-handle { padding: 8px 12px 4px; }
-    .app:not(.list-collapsed) .sheet-handle .row { position: absolute; right: 12px; top: 4px; }
-    .app:not(.list-collapsed) #handle-count { display: none; }
-    .app:not(.list-collapsed) .sheet-handle .toggle { height: 24px; font-size: 12px; }
-    .app.list-collapsed .map-wrap { flex: 1 1 auto; }
-    .app.list-collapsed .cats-wrap,
-    .app.list-collapsed .result-head,
-    .app.list-collapsed .list,
-    .app.list-collapsed .audit { display: none; }
-    .app.list-collapsed .sheet-handle { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    .sheet-btn svg.i { width: 14px; height: 14px; }
+    .sheet-btn.up svg.i { transform: rotate(180deg); }
+    .sheet-btn[hidden] { display: none; }
+    .app[data-sheet="0"] .sheet-handle { height: calc(44px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
     .cats-wrap { order: 2; }
     .cats { padding: 12px 12px 6px; }
     .cats-bar { margin: 0 12px 4px; }
@@ -624,14 +627,13 @@ const CONFIG = {
       </label>
     </div>
 
-    <button class="sheet-handle" id="sheet-handle" type="button" aria-controls="list" aria-expanded="true">
+    <div class="sheet-handle" id="sheet-handle" role="group" aria-label="목록 크기 조절">
       <span class="grip" aria-hidden="true"></span>
-      <span class="row">
-        <span id="handle-count"></span>
-        <span class="spacer"></span>
-        <span class="toggle"><span id="handle-label">목록 접기</span><svg class="i" viewBox="0 0 24 24"><use href="#ic-down"/></svg></span>
-      </span>
-    </button>
+      <span id="handle-count"></span>
+      <span class="spacer"></span>
+      <button class="sheet-btn" id="sheet-down" type="button" aria-controls="list">접기<svg class="i" viewBox="0 0 24 24"><use href="#ic-down"/></svg></button>
+      <button class="sheet-btn up" id="sheet-up" type="button" aria-controls="list">펼치기<svg class="i" viewBox="0 0 24 24"><use href="#ic-down"/></svg></button>
+    </div>
 
     <div class="cats-wrap">
       <div class="cats" id="cats" role="toolbar" aria-label="시설 유형"></div>
@@ -1153,6 +1155,7 @@ function select(id, pan) {
   if (!f) return;
   const changed = selectedId !== id;
   selectedId = id;
+  if (mobileMQ.matches && sheetState === 2) setSheet(1);
   renderDetail();
   if (changed) $("detail-body").scrollTop = 0;
   highlightMarker();
@@ -1280,35 +1283,84 @@ function renderCount() {
   $("handle-count").innerHTML = $("count").innerHTML;
 }
 
-/* 모바일: 지도 아래 필터·목록 접기/펼치기 (탭하거나 위아래로 쓸기) */
-const LIST_KEY = "ecomap.listCollapsed";
-function setListCollapsed(on, save = true) {
+/* 모바일: 지도 아래 목록 시트 (0 접힘 · 1 기본 · 2 크게)
+   손잡이를 끌면 손가락을 따라 움직이고, 놓으면 가까운 단계로 부드럽게 붙음 */
+const SHEET_KEY = "ecomap.sheet";
+const mobileMQ = matchMedia("(max-width: 760px)");
+let sheetState = 1;
+function sheetSnaps() {
   const app = document.querySelector(".app");
-  if (app.classList.contains("list-collapsed") === on) return;
-  app.classList.toggle("list-collapsed", on);
-  $("sheet-handle").setAttribute("aria-expanded", String(!on));
-  $("sheet-handle").setAttribute("aria-label", on ? "목록 펼치기" : "목록 접기");
-  $("handle-label").textContent = on ? "목록 펼치기" : "목록 접기";
-  if (save) { try { localStorage.setItem(LIST_KEY, on ? "1" : "0"); } catch {} }
-  relayoutMap();
+  const avail = Math.max(0, app.clientHeight - document.querySelector(".top").offsetHeight - $("sheet-handle").offsetHeight);
+  const half = Math.min(avail, Math.max(220, Math.round(window.innerHeight * 0.4)));
+  return [avail, half, 0]; // 단계별 지도 높이
+}
+function applySheet(animate = true) {
+  const app = document.querySelector(".app");
+  const wrap = document.querySelector(".map-wrap");
+  if (!mobileMQ.matches) { wrap.style.height = ""; return; }
+  app.dataset.sheet = sheetState;
+  $("sheet-up").hidden = sheetState === 2;
+  $("sheet-down").hidden = sheetState === 0;
+  $("sheet-up").setAttribute("aria-label", sheetState === 0 ? "목록 펼치기" : "목록 크게 펼치기");
+  $("sheet-down").setAttribute("aria-label", sheetState === 2 ? "목록 줄이기" : "목록 접기");
+  if (!animate) app.classList.add("no-anim");
+  wrap.style.height = sheetSnaps()[sheetState] + "px";
+  if (!animate) { void wrap.offsetHeight; app.classList.remove("no-anim"); relayoutMap(); }
+}
+function setSheet(n, save = true) {
+  n = Math.max(0, Math.min(2, n));
+  const same = n === sheetState;
+  sheetState = n;
+  applySheet(true);
+  if (!same && save) { try { localStorage.setItem(SHEET_KEY, String(n)); } catch {} }
 }
 function bindSheetHandle() {
-  const h = $("sheet-handle");
+  const h = $("sheet-handle"), app = document.querySelector(".app"), wrap = document.querySelector(".map-wrap");
   let saved = null;
-  try { saved = localStorage.getItem(LIST_KEY); } catch {}
-  // 처음 방문한 모바일에서는 접힌 상태로 시작해 지도를 넓게 보여줌
-  if (saved === "1" || (saved === null && matchMedia("(max-width: 760px)").matches)) setListCollapsed(true, false);
-  const isCollapsed = () => document.querySelector(".app").classList.contains("list-collapsed");
-  let y0 = null, moved = false;
-  h.addEventListener("pointerdown", (e) => { y0 = e.clientY; moved = false; });
-  h.addEventListener("pointermove", (e) => {
-    if (y0 === null || moved) return;
-    const dy = e.clientY - y0;
-    if (Math.abs(dy) > 24) { moved = true; setListCollapsed(dy > 0); }
+  try { saved = localStorage.getItem(SHEET_KEY); } catch {}
+  sheetState = saved === null ? 0 : Math.max(0, Math.min(2, parseInt(saved, 10) || 0)); // 첫 방문은 접힌 상태
+  applySheet(false);
+
+  wrap.addEventListener("transitionend", (e) => { if (e.propertyName === "height") relayoutMap(); });
+  $("sheet-up").addEventListener("click", (e) => { if (suppress) return; setSheet(sheetState + 1); });
+  $("sheet-down").addEventListener("click", (e) => { if (suppress) return; setSheet(sheetState - 1); });
+  window.addEventListener("resize", () => applySheet(false));
+  mobileMQ.addEventListener("change", () => applySheet(false));
+
+  let y0 = null, h0 = 0, dragging = false, suppress = false, samples = [];
+  h.addEventListener("pointerdown", (e) => {
+    if (!mobileMQ.matches) return;
+    y0 = e.clientY; h0 = wrap.getBoundingClientRect().height; dragging = false; suppress = false;
+    samples = [{ y: e.clientY, t: e.timeStamp }];
   });
-  h.addEventListener("pointerup", () => { y0 = null; });
-  h.addEventListener("pointercancel", () => { y0 = null; });
-  h.addEventListener("click", () => { if (moved) { moved = false; return; } setListCollapsed(!isCollapsed()); });
+  h.addEventListener("pointermove", (e) => {
+    if (y0 === null) return;
+    const dy = e.clientY - y0;
+    if (!dragging && Math.abs(dy) < 6) return;
+    if (!dragging) { dragging = true; app.classList.add("sheet-dragging"); h.setPointerCapture(e.pointerId); }
+    const max = sheetSnaps()[0];
+    wrap.style.height = Math.max(0, Math.min(max, h0 + dy)) + "px";
+    samples.push({ y: e.clientY, t: e.timeStamp });
+    if (samples.length > 5) samples.shift();
+    relayoutMap();
+  });
+  const end = () => {
+    if (y0 === null) return;
+    y0 = null;
+    if (!dragging) return;
+    dragging = false; suppress = true; setTimeout(() => { suppress = false; }, 0);
+    app.classList.remove("sheet-dragging");
+    const a = samples[0], b = samples[samples.length - 1];
+    const v = b.t > a.t ? (b.y - a.y) / (b.t - a.t) : 0; // px/ms, 아래로 +
+    const cur = wrap.getBoundingClientRect().height;
+    const target = cur + v * 180; // 빠르게 튕기면 한 단계 더
+    const snaps = sheetSnaps();
+    let best = 0;
+    snaps.forEach((s, i) => { if (Math.abs(s - target) < Math.abs(snaps[best] - target)) best = i; });
+    setSheet(best);
+  };
+  h.addEventListener("pointerup", end);
+  h.addEventListener("pointercancel", end);
 }
 
 function renderAudit() {
@@ -1534,7 +1586,7 @@ function bindUI() {
   $("search").addEventListener("input", (e) => {
     query = e.target.value;
     $("search-clear").hidden = !query;
-    if (query) setListCollapsed(false);
+    if (query && sheetState === 0) setSheet(1);
     refresh(false);
   });
   $("search").addEventListener("keydown", (e) => {
