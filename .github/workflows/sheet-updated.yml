@@ -1,0 +1,31 @@
+name: 시트 업데이트 날짜 갱신
+
+# 15분마다 구글 시트 내용을 확인해서, 바뀌었으면 updated.json 날짜를 오늘로 고칩니다.
+# 지도 헤더의 "YYYY.MM.DD 업데이트"는 이 파일을 읽습니다.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sheet-updated
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 시트 변경 확인
+        run: .github/scripts/sheet-updated.sh
+      - name: 바뀌었으면 커밋
+        run: |
+          if git diff --quiet -- updated.json; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updated.json
+          git commit -m "시트 업데이트 날짜 갱신: $(python3 -c 'import json;print(json.load(open("updated.json"))["date"])')"
+          git push
